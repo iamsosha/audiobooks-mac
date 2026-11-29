@@ -1,0 +1,37 @@
+[project]
+name = "audiobook-tool"
+version = "0.1.0"
+description = "Turn e-books (EPUB, FB2, PDF) into MP3 audiobooks, one file per chapter, fully offline on a Mac."
+requires-python = ">=3.12,<3.13"
+# Always installed: reading books, preparing text, writing MP3. Small.
+dependencies = [
+    "beautifulsoup4>=4.15.0",   # clean text out of EPUB pages
+    "ebooklib>=0.21",           # EPUB: table of contents, reading order, cover
+    "lameenc>=1.9.0",           # MP3 encoding (LAME), replaces ffmpeg
+    "lxml>=6.1.3",              # FB2 and HTML parsing
+    "mutagen>=1.48.1",          # MP3 tags: title, author, chapter, cover
+    "num2words>=0.5.14",        # numbers as words (both languages)
+    "numpy>=2.5.5",             # audio as numbers: joining, pauses, loudness
+    "pymupdf>=1.26,<2",         # PDF (1.x: no onnxruntime add-on)
+    "soundfile>=0.14.0",        # temporary WAV files
+]
+
+[project.optional-dependencies]
+# Voices are optional: install only the languages you need (see install.sh).
+en = [
+    "kokoro>=0.9.4",            # English voice (Bella)
+    "en-core-web-sm",           # English sentence model used by Kokoro
+    "torch>=2.5",               # engine for the voice (Apple GPU)
+]
+ru = [
+    "silero>=0.5.5",            # Russian voice (Eugene), stress and «ё»
+    "pymorphy3>=2.0.6",         # Russian grammar for numbers («две книги»)
+    "pymorphy3-dicts-ru>=2.4.417150.4580142",
+    "torch>=2.5",
+]
+
+[tool.uv]
+package = false  # a set of scripts, not a library to build
+
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }

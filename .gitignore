@@ -1,0 +1,20 @@
+# Installed by install.sh — rebuilt on every machine
+.venv/
+.silero/
+.languages
+
+# Your audiobooks and personal settings
+output/
+*.mp3
+.settings.json
+
+# Voice-audition scripts and their samples (used once to pick the voices)
+voice_test/
+voice_test_ru/
+voice_test.py
+voice_test_ru.py
+
+# Python and macOS clutter
+__pycache__/
+*.pyc
+.DS_Store

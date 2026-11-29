@@ -1,0 +1,6 @@
+# Keep Unix line endings everywhere, even when committed from Windows:
+# with Windows line endings, install.sh and Audiobooks.command stop running on a Mac.
+* text=auto eol=lf
+*.sh text eol=lf
+*.command text eol=lf
+*.py text eol=lf
