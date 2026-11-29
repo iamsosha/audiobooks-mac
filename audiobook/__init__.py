@@ -1,1 +1,1 @@
-"""Книга -> MP3 по главам. Читатели форматов, правила языков, движки озвучки."""
+"""Book -> MP3 by chapter. Format readers, language rules, voice engines."""

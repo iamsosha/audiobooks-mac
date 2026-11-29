@@ -52,6 +52,7 @@ if [ -z "$UV" ]; then
   [ "$(choose '|q' 'Enter  q')" = "q" ] && exit 0
   curl -LsSf https://astral.sh/uv/install.sh | sh
   UV="$BIN_DIR/uv"
+  UV_JUST_INSTALLED=1   # uv's installer has already added ~/.local/bin to the shell's PATH
   [ -x "$UV" ] || fail "uv didn't install. See https://docs.astral.sh/uv/ and run ./install.sh again."
 fi
 ok "uv: $("$UV" --version)"
@@ -133,8 +134,12 @@ EOF
   ok "audiobooks command → $COMMAND"
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
-    *) say "   ${Y}Note:${N} $BIN_DIR isn't on your PATH yet. Open a new Terminal window, or add this line to ~/.zshrc:"
-       say "      export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
+    *) if [ -n "${UV_JUST_INSTALLED:-}" ]; then
+         say "   ${Y}Note:${N} open a new Terminal window to use the audiobooks command."
+       else
+         say "   ${Y}Note:${N} $BIN_DIR isn't on your PATH yet. Open a new Terminal window, or add this line to ~/.zshrc:"
+         say "      export PATH=\"\$HOME/.local/bin:\$PATH\""
+       fi ;;
   esac
 fi
 chmod +x "$DIR/Audiobooks.command"

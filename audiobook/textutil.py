@@ -1,4 +1,4 @@
-"""Мелочи, общие для всех языков."""
+"""Small helpers shared by all languages."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ def roman_to_int(s: str) -> int:
 
 
 def norm_name(s: str) -> str:
-    """Название раздела для сравнения со списками: строчные буквы, без знаков, ё = е."""
+    """Section title for comparing with the lists: lowercase letters, no punctuation, ё = е."""
     s = s.lower().replace("ё", "е")
     return re.sub(r"\s+", " ", re.sub(r"[^a-zа-я ]", " ", s)).strip()
 
@@ -34,7 +34,7 @@ def detect_lang(sample: str) -> str:
 
 
 def slugify(text: str, limit: int = 60) -> str:
-    """Имя файла из названия: только буквы, цифры и дефисы; обрезаем по границе слова."""
+    """File name from a title: only letters, digits and hyphens; cut at a word boundary."""
     s = re.sub(r"[^\w]+", "-", text, flags=re.UNICODE).strip("-")
     if len(s) > limit:
         cut = s[:limit]
@@ -47,7 +47,7 @@ def safe_dirname(text: str) -> str:
 
 
 def short_title(title: str, limit: int = 60) -> str:
-    """Длинное название книги («X. От Y к Z») -> «X» для имени папки и альбома."""
+    """A long book title ("X. From Y to Z") -> "X" for the folder and album name."""
     title = title.strip()
     if len(title) <= limit:
         return title

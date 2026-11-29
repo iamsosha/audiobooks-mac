@@ -53,7 +53,7 @@ Then answer a few questions:
 
 1. **Book** — drag the book file into the window and press Enter, or press Enter to pick it in Finder.
 2. **Language** — Enter takes the detected language; the other installed one has its own letter (`e` English / `r` Russian).
-3. **Where to save** — Enter takes the last folder; `f` picks another in Finder (or drag a folder in). A folder named after the book is created inside, when voicing starts.
+3. **Where to save** — Enter takes the last folder (the first time: `Audiobooks` in your home folder); `f` picks another in Finder (or drag a folder in). A folder named after the book is created inside, when voicing starts.
 4. **What to voice** — Enter = the whole book; `e` = the whole book + extras (shown only if the book has them); `c` = choose chapters (type numbers like `1-3, 5`).
 5. **Ready** — check the summary; Enter starts, `q` cancels.
 6. **Voicing** — one line and a progress bar per chapter. As soon as the first file is saved, Finder opens on it so you can listen right away.

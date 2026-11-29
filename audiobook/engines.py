@@ -1,4 +1,4 @@
-"""Движки озвучки. У каждого одинаковый интерфейс: speak(текст) -> кусочки звука (numpy, 24 кГц, моно)."""
+"""Voice engines. Each has the same interface: speak(text) -> chunks of audio (numpy, 24 kHz, mono)."""
 
 from __future__ import annotations
 
@@ -7,22 +7,22 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-# Если какая-то операция не умеет работать на GPU Mac, она тихо уйдёт на процессор.
+# If an operation is not supported on the Mac GPU, it quietly falls back to the CPU.
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
 SAMPLE_RATE = 24000
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 KOKORO_CACHE = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub" / "models--hexgrad--Kokoro-82M"
 
-# Офлайн-режим: модель Kokoro уже на диске, поэтому библиотека Hugging Face не ходит в интернет
-# проверять обновления. Если модели нет (новый Mac), разрешаем один раз скачать её.
+# Offline mode: the Kokoro model is already on disk, so the Hugging Face library does not go online
+# to check for updates. If the model is missing (a new Mac), allow it to be downloaded once.
 if KOKORO_CACHE.exists():
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 
 class KokoroEngine:
-    """Английский. Работает на GPU Mac (MPS)."""
+    """English. Runs on the Mac GPU (MPS)."""
 
     name = "Kokoro"
 
@@ -51,7 +51,7 @@ class KokoroEngine:
 
 
 def split_for_tts(text: str, limit: int) -> list[str]:
-    """Режем текст на куски не длиннее limit по границам предложений (а длинные предложения — по запятым)."""
+    """Split text into pieces no longer than limit at sentence boundaries (and long sentences at commas)."""
     sentences = re.split(r"(?<=[.!?…])\s+", text)
     pieces: list[str] = []
     for s in sentences:
@@ -72,7 +72,7 @@ def split_for_tts(text: str, limit: int) -> list[str]:
 
 
 class SileroEngine:
-    """Русский. Работает на процессоре и очень быстро. Сам ставит ударения и букву ё."""
+    """Russian. Runs on the CPU and is very fast. Places word stress and the letter «ё» by itself."""
 
     name = "Silero"
     MODEL = "v5_6_ru"
@@ -81,7 +81,7 @@ class SileroEngine:
     def __init__(self, voice: str, speed: float = 1.0):
         import torch
 
-        cache = PROJECT_DIR / ".silero"  # Silero хранит рядом свой список моделей
+        cache = PROJECT_DIR / ".silero"  # Silero keeps its list of models next to it
         cache.mkdir(exist_ok=True)
         old_cwd = os.getcwd()
         os.chdir(cache)
@@ -93,7 +93,7 @@ class SileroEngine:
             os.chdir(old_cwd)
         self.device = "cpu"
         self.voice = voice
-        self.speed = speed  # у Silero нет настройки скорости: оставляем 1.0
+        self.speed = speed  # Silero has no speed setting: keep 1.0
         torch.set_grad_enabled(False)
 
     def speak(self, text: str) -> Iterator:

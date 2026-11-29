@@ -1,8 +1,8 @@
-"""Громкость и MP3 без ffmpeg: только numpy, soundfile и lameenc (крошечная обёртка над кодеком LAME).
+"""Loudness and MP3 without ffmpeg: only numpy, soundfile and lameenc (a tiny wrapper around the LAME codec).
 
-Громкость меряем по тому же стандарту, что и ffmpeg (EBU R128 / ITU-R BS.1770: K-взвешивание,
-блоки 400 мс с перекрытием 75%, абсолютный порог −70 LUFS и относительный −10 LU),
-и выставляем всей главе одну общую поправку: так все главы звучат одинаково громко.
+Loudness is measured with the same standard ffmpeg uses (EBU R128 / ITU-R BS.1770: K-weighting,
+400 ms blocks with 75% overlap, an absolute gate of −70 LUFS and a relative gate of −10 LU),
+and one shared gain is applied to the whole chapter, so all chapters sound equally loud.
 """
 
 from __future__ import annotations
@@ -11,10 +11,10 @@ from pathlib import Path
 
 import numpy as np
 
-TARGET_LUFS = -16.0  # громкость речи в моно, одинаковая во всех главах
-PEAK_LIMIT = 10 ** (-1.0 / 20)  # пики не громче −1 дБ, чтобы ничего не хрипело
+TARGET_LUFS = -16.0  # speech loudness for mono, the same in every chapter
+PEAK_LIMIT = 10 ** (-1.0 / 20)  # peaks no louder than −1 dB, so nothing distorts
 BITRATE_KBPS = 64
-SUB_BLOCK_SEC = 0.1  # 4 таких кусочка = блок 400 мс со сдвигом 100 мс
+SUB_BLOCK_SEC = 0.1  # 4 of these sub-blocks = a 400 ms block with a 100 ms step
 
 
 def _biquad(b, a, w: np.ndarray) -> np.ndarray:
@@ -23,7 +23,7 @@ def _biquad(b, a, w: np.ndarray) -> np.ndarray:
 
 
 def k_weighting(sample_rate: int, n: int) -> np.ndarray:
-    """|H(f)|² фильтра K-взвешивания BS.1770 для rfft длины n (коэффициенты как в libebur128)."""
+    """|H(f)|² of the BS.1770 K-weighting filter for an rfft of length n (coefficients as in libebur128)."""
     f0, gain_db, q = 1681.974450955533, 3.999843853973347, 0.7071752369554196
     k = np.tan(np.pi * f0 / sample_rate)
     vh = 10 ** (gain_db / 20)
@@ -41,14 +41,14 @@ def k_weighting(sample_rate: int, n: int) -> np.ndarray:
 
 
 def measure(wav_path: Path) -> tuple[float, float]:
-    """(громкость в LUFS, пиковый уровень 0..1) для моно-WAV, читаем кусками — память не растёт."""
+    """(loudness in LUFS, peak level 0..1) for a mono WAV, read in chunks so memory does not grow."""
     import soundfile as sf
 
     with sf.SoundFile(str(wav_path)) as f:
         sr = f.samplerate
         n = int(sr * SUB_BLOCK_SEC)
         weight = k_weighting(sr, n)
-        weight[1:-1] *= 2  # rfft хранит половину спектра: остальные частоты учитываем дважды (Парсеваль)
+        weight[1:-1] *= 2  # rfft keeps half the spectrum: count the other frequencies twice (Parseval)
         powers: list[float] = []
         peak = 0.0
         for block in f.blocks(blocksize=n, dtype="float32", always_2d=False, fill_value=0.0):
@@ -60,7 +60,7 @@ def measure(wav_path: Path) -> tuple[float, float]:
     if len(powers) < 4:
         return -70.0, peak
     p = np.array(powers)
-    blocks = (p[:-3] + p[1:-2] + p[2:-1] + p[3:]) / 4  # блоки 400 мс со сдвигом 100 мс
+    blocks = (p[:-3] + p[1:-2] + p[2:-1] + p[3:]) / 4  # 400 ms blocks with a 100 ms step
     loud = -0.691 + 10 * np.log10(np.maximum(blocks, 1e-12))
     gated = blocks[loud > -70.0]
     if gated.size == 0:
@@ -70,12 +70,12 @@ def measure(wav_path: Path) -> tuple[float, float]:
     return float(-0.691 + 10 * np.log10(final.mean())), peak
 
 
-MAX_LIMIT_DB = 8.0  # лимитер приглушает отдельные пики не больше чем на 8 дБ (столько же делал ffmpeg на русских главах)
-LIMITER_SEC = 0.02  # окно лимитера: плавное «проседание» громкости вокруг пика, ~20 мс
+MAX_LIMIT_DB = 8.0  # the limiter turns individual peaks down by at most 8 dB (as much as ffmpeg did on Russian chapters)
+LIMITER_SEC = 0.02  # limiter window: a smooth volume "dip" around a peak, ~20 ms
 
 
 def _sliding_min(x: np.ndarray, w: int) -> np.ndarray:
-    """Минимум в окне w (нечётное, по центру) для каждого отсчёта — за линейное время (алгоритм van Herk)."""
+    """Minimum over a window w (odd, centred) for every sample, in linear time (van Herk algorithm)."""
     n, pad = len(x), w // 2
     xp = np.pad(x, (pad, pad), constant_values=1.0)
     blocks = -(-len(xp) // w)
@@ -87,15 +87,15 @@ def _sliding_min(x: np.ndarray, w: int) -> np.ndarray:
 
 
 def _box(x: np.ndarray, w: int) -> np.ndarray:
-    """Скользящее среднее в окне w (по центру)."""
+    """Moving average over a window w (centred)."""
     pad = w // 2
     c = np.cumsum(np.concatenate([[0.0], np.pad(x, (pad, pad), mode="edge")]))
     return (c[w:] - c[:-w]) / w
 
 
 def _limiter_gain(x: np.ndarray, w: int) -> np.ndarray:
-    """Плавная кривая усиления ≤ 1, при которой ни один отсчёт не громче PEAK_LIMIT.
-    Минимум в окне, затем среднее в том же окне: результат всегда не больше нужного в каждой точке."""
+    """A smooth gain curve ≤ 1 under which no sample is louder than PEAK_LIMIT.
+    Window minimum, then a mean over the same window: the result is never above what is needed at any point."""
     need = np.minimum(1.0, PEAK_LIMIT / np.maximum(np.abs(x), 1e-9))
     if need.min() >= 1.0:
         return np.ones_like(x)
@@ -103,25 +103,25 @@ def _limiter_gain(x: np.ndarray, w: int) -> np.ndarray:
 
 
 def encode_mp3(wav_path: Path, mp3_path: Path) -> None:
-    """Выравниваем громкость (одна поправка на всю главу, редкие пики мягко приглушает лимитер)
-    и кодируем в MP3 моно 24 кГц 64 кбит/с."""
+    """Even out the loudness (one gain for the whole chapter; the limiter gently tames rare peaks)
+    and encode to MP3, mono, 24 kHz, 64 kbps."""
     import lameenc
     import soundfile as sf
 
     loudness, peak = measure(wav_path)
     gain = 10 ** ((TARGET_LUFS - loudness) / 20) if loudness > -70 else 1.0
-    if peak > 0:  # не даём лимитеру работать сильнее MAX_LIMIT_DB
+    if peak > 0:  # keep the limiter from working harder than MAX_LIMIT_DB
         gain = min(gain, PEAK_LIMIT / peak * 10 ** (MAX_LIMIT_DB / 20))
 
     with sf.SoundFile(str(wav_path)) as f, Path(mp3_path).open("wb") as out:
         sr, total = f.samplerate, f.frames
         w = 2 * int(LIMITER_SEC * sr / 2) + 1
-        step = sr * 10  # по 10 секунд, с запасом по краям, чтобы лимитер видел соседние пики
+        step = sr * 10  # 10 seconds at a time, with margins on both sides so the limiter sees neighbouring peaks
         enc = lameenc.Encoder()
         enc.set_bit_rate(BITRATE_KBPS)
         enc.set_in_sample_rate(sr)
         enc.set_channels(1)
-        enc.set_quality(2)  # высокое качество кодирования
+        enc.set_quality(2)  # high encoding quality
         for start in range(0, total, step):
             left = min(start, w)
             f.seek(start - left)

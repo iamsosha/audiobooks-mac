@@ -1,4 +1,4 @@
-"""Общий конвейер: подготовка текста под язык, план, озвучка, MP3 с тегами, продолжение после обрыва."""
+"""Shared pipeline: text preparation for the language, plan, voicing, tagged MP3s, resuming after an interruption."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import lang_en, lang_ru
-from .audio import encode_mp3  # громкость и MP3 без ffmpeg
+from .audio import encode_mp3  # loudness and MP3 without ffmpeg
 from .model import Book, Chapter, Para, note
 from .textutil import safe_dirname, slugify
 
@@ -20,7 +20,7 @@ def language(code: str):
 
 
 def prepare(book: Book) -> None:
-    """Переводим весь текст книги в вид, удобный для диктора этого языка."""
+    """Convert all of the book's text into a form that suits this language's narrator."""
     lang = language(book.lang)
     for c in book.chapters:
         c.intro = [x for x in (lang.normalize_title(t) for t in c.intro) if x]
@@ -37,35 +37,35 @@ def prepare(book: Book) -> None:
 
     service = lang_en.SKIP_NAMES + lang_ru.SKIP_NAMES
     for c in book.chapters:
-        if c.chars < 2000 and not matches_any(c.title, service):  # короткие «Благодарности» — это нормально
+        if c.chars < 2000 and not matches_any(c.title, service):  # a short "Acknowledgments" is normal
             book.notes.append(note("short_chapter", title=c.title, chars=c.chars))
     if len(book.chapters) < 3:
         book.notes.append(note("few_chapters", n=len(book.chapters)))
 
 
-def skipped_text_ru(s: dict) -> str:
-    where = "в начале" if s["where"] == "start" else "в конце"
+def skipped_text(s: dict) -> str:
+    where = "at the start" if s["where"] == "start" else "at the end"
     what = {
-        "pages": f"страницы {s['value']}",
+        "pages": f"pages {s['value']}",
         "section": s["value"],
-        "untitled": f"раздел без названия — {s['value']}",
-        "book_title": "заголовок книги и эпиграф к ней",
-        "notes_body": "сноски и примечания (отдельный раздел FB2)",
-        "outside_toc": f"вне оглавления — {s['value']}",
+        "untitled": f"untitled section — {s['value']}",
+        "book_title": "the book title and its epigraph",
+        "notes_body": "footnotes and notes (a separate FB2 section)",
+        "outside_toc": f"outside the table of contents — {s['value']}",
     }.get(s["kind"], s["value"])
     return f"{where}: {what}"
 
 
-def note_text_ru(n: dict) -> str:
+def note_text(n: dict) -> str:
     texts = {
-        "no_headings": "Не нашёл ни одного заголовка главы: текст не удалось разделить на главы автоматически.",
-        "no_chapters": "Не нашёл глав в книге.",
-        "no_toc": "В EPUB нет оглавления: главы определены по файлам книги, проверь план.",
-        "few_chapters": f"Найдено всего глав: {n.get('n')}. Проверь план: возможно, разбивка неточная.",
-        "short_chapter": f"«{n.get('title')}» очень короткая глава ({n.get('chars')} знаков). Возможно, разбивка здесь ошиблась.",
-        "captions_removed": f"Пропущено подписей к рисункам и таблицам: {n.get('n')}.",
-        "hyphen_joins": f"Склеено переносов слов: {n.get('n')}.",
-        "headers_removed": f"Убрано колонтитулов / номеров страниц: {n.get('n')}.",
+        "no_headings": "No chapter headings found: the text couldn't be split into chapters automatically.",
+        "no_chapters": "No chapters found in the book.",
+        "no_toc": "The EPUB has no table of contents: chapters were taken from the book's files, check the plan.",
+        "few_chapters": f"Only {n.get('n')} chapter(s) found. Check the plan: the split may be inaccurate.",
+        "short_chapter": f"\"{n.get('title')}\" is a very short chapter ({n.get('chars')} characters). The split may be wrong here.",
+        "captions_removed": f"Figure and table captions skipped: {n.get('n')}.",
+        "hyphen_joins": f"Hyphenated words joined: {n.get('n')}.",
+        "headers_removed": f"Running headers / page numbers removed: {n.get('n')}.",
     }
     return texts.get(n["code"], n["code"])
 
@@ -76,25 +76,25 @@ def estimate_minutes(chars: int, lang_code: str, speed: float = 1.0) -> float:
 
 def print_plan(book: Book, voice: str, speed: float) -> None:
     lang = language(book.lang)
-    print(f"\nКнига: {book.title}\nАвтор: {book.author}\nЯзык: {book.lang}, голос: {voice}\nОбложка: {'найдена' if book.cover else 'нет'}\n")
+    print(f"\nBook: {book.title}\nAuthor: {book.author}\nLanguage: {book.lang}, voice: {voice}\nCover: {'found' if book.cover else 'none'}\n")
     for s in book.skipped:
-        print(f"Пропущено {skipped_text_ru(s)}")
+        print(f"Skipped {skipped_text(s)}")
     print()
     total = 0
     for c in book.chapters:
         total += c.chars
         text = " ".join(p.text for p in c.paras if p.kind == "text")
-        where = f"  стр. {c.where}" if c.where else ""
-        print(f"{c.index:>2}. {c.title[:70]:<70}{where}  {c.chars:>7} зн  ≈{estimate_minutes(c.chars, book.lang, speed):>4.0f} мин")
-        print(f"      начало: {text[:90]}")
-        print(f"      конец:  …{text[-90:]}")
+        where = f"  pp. {c.where}" if c.where else ""
+        print(f"{c.index:>2}. {c.title[:70]:<70}{where}  {c.chars:>7} chars  ≈{estimate_minutes(c.chars, book.lang, speed):>4.0f} min")
+        print(f"      start: {text[:90]}")
+        print(f"      end:   …{text[-90:]}")
     total_min = estimate_minutes(total, book.lang, speed)
     print(
-        f"\nИтого: файлов {len(book.chapters)}, примерно {total_min / 60:.1f} ч звука, "
-        f"на озвучку уйдёт около {max(1, round(total_min / lang.SPEEDUP_GUESS))} мин."
+        f"\nTotal: {len(book.chapters)} file(s), about {total_min / 60:.1f} h of audio, "
+        f"voicing will take about {max(1, round(total_min / lang.SPEEDUP_GUESS))} min."
     )
     for n in book.notes:
-        print(f"ВНИМАНИЕ: {note_text_ru(n)}")
+        print(f"WARNING: {note_text(n)}")
 
 
 class Log:
@@ -110,11 +110,11 @@ class Log:
 
 
 class StopRequested(Exception):
-    """Пользователь нажал «Стоп»: недописанная глава выбрасывается, готовые остаются."""
+    """The user pressed "Stop": the unfinished chapter is thrown away, finished ones stay."""
 
 
 class ConsoleReporter:
-    """Куда сообщать о ходе работы. Этот печатает в терминал; приложение подставляет свой."""
+    """Where to report progress. This one prints plain lines (convert.py); audiobooks.py supplies its own."""
 
     def __init__(self) -> None:
         self.log = Log(None)
@@ -135,11 +135,11 @@ class ConsoleReporter:
     def chapter_start(self, pos: int, count: int, chapter: Chapter, chars: int, eta: float, estimated: bool) -> None:
         self.cur_chars = chars
         self._marks = {25, 50, 75}
-        self.log(f"Глава {pos} из {count} «{chapter.title}», осталось {fmt_minutes(eta)}{' (оценка)' if estimated else ''}")
+        self.log(f"Chapter {pos} of {count} \"{chapter.title}\", {fmt_minutes(eta)} left{' (estimate)' if estimated else ''}")
 
     def chapter_skipped(self, pos: int, count: int, chapter: Chapter, chars: int) -> None:
         self.done_chars += chars
-        self.log(f"Глава {pos} из {count} «{chapter.title}»: уже готова, пропускаю.")
+        self.log(f"Chapter {pos} of {count} \"{chapter.title}\": already done, skipping.")
 
     def progress(self, frac: float) -> None:
         for mk in sorted(self._marks):
@@ -148,15 +148,15 @@ class ConsoleReporter:
                 print(f"    {mk}%", flush=True)
 
     def saving(self) -> None:
-        """Глава озвучена, идёт выравнивание громкости и сохранение MP3."""
+        """The chapter is voiced; loudness is being evened out and the MP3 saved."""
 
     def chapter_done(self, chapter: Chapter, path: Path, took: float) -> None:
         self.done_chars += self.cur_chars
-        self.log(f"    готово за {fmt_minutes(took)}: {path.name}")
+        self.log(f"    done in {fmt_minutes(took)}: {path.name}")
 
     def chapter_failed(self, chapter: Chapter, exc: BaseException) -> None:
         self.done_chars += self.cur_chars
-        self.log(f"ОШИБКА в главе «{chapter.title}»: {exc!r}. Пропускаю, иду дальше.")
+        self.log(f"ERROR in chapter \"{chapter.title}\": {exc!r}. Skipping it and moving on.")
 
     def should_stop(self) -> bool:
         return False
@@ -214,7 +214,7 @@ def tag_mp3(mp3_path: Path, book: Book, chapter: Chapter, total: int) -> None:
     tags.add(TCON(encoding=3, text="Audiobook"))
     if book.cover:
         tags.add(APIC(encoding=3, mime=book.cover_mime, type=3, desc="Cover", data=book.cover))
-    tags.save(str(mp3_path), v2_version=3)  # ID3v2.3: лучше всего понимают iPhone и плееры
+    tags.save(str(mp3_path), v2_version=3)  # ID3v2.3: best understood by iPhone and players
 
 
 def preview_paras(chapter: Chapter, limit: int = 1200) -> list[Para]:
@@ -228,7 +228,7 @@ def preview_paras(chapter: Chapter, limit: int = 1200) -> list[Para]:
 
 
 def fmt_minutes(seconds: float) -> str:
-    return "меньше минуты" if seconds < 60 else f"~{round(seconds / 60)} мин"
+    return "under a minute" if seconds < 60 else f"~{round(seconds / 60)} min"
 
 
 def parse_only(spec: str | None) -> set[int] | None:
@@ -253,7 +253,7 @@ _ENGINES: dict = {}
 
 
 def get_engine(lang_code: str, voice: str, speed: float):
-    """Голос загружается один раз и дальше переиспользуется (важно для приложения)."""
+    """The voice is loaded once and then reused (audiobooks.py converts book after book in one session)."""
     from .engines import make_engine
 
     key = (lang_code, voice, speed)
@@ -284,7 +284,7 @@ def run(book: Book, opts, voice: str, reporter: ConsoleReporter | None = None) -
         if manifest_path.exists():
             old = json.loads(manifest_path.read_text(encoding="utf-8"))
             if old.get("voice") != voice and not opts.force:
-                rep.stage(f"В папке уже есть главы, озвученные голосом {old.get('voice')}. Чтобы переозвучить голосом {voice}, добавь --force.")
+                rep.stage(f"This folder already has chapters voiced by {old.get('voice')}. To re-voice them with {voice}, add --force.")
                 return 2
         manifest_path.write_text(
             json.dumps(
@@ -300,7 +300,7 @@ def run(book: Book, opts, voice: str, reporter: ConsoleReporter | None = None) -
         only = {1}
     todo = [c for c in chapters if only is None or c.index in only]
     if not todo:
-        rep.stage("Нет глав для озвучки (проверь --only).")
+        rep.stage("No chapters to voice (check --only).")
         return 2
 
     def paras_of(c: Chapter) -> list[Para]:
@@ -308,13 +308,13 @@ def run(book: Book, opts, voice: str, reporter: ConsoleReporter | None = None) -
 
     remaining = sum(sum(len(p.text) for p in paras_of(c)) for c in todo)
     rep.begin(remaining, len(todo))
-    rep.stage(f"Загружаю голос {voice}...")
+    rep.stage(f"Loading voice {voice}...")
     engine = get_engine(book.lang, voice, opts.speed)
-    rep.stage(f"Движок: {engine.name} ({engine.device}). Папка результата: {out_dir}")
+    rep.stage(f"Engine: {engine.name} ({engine.device}). Output folder: {out_dir}")
 
     import shutil
 
-    for stale in out_dir.glob("audiobook_*"):  # остатки прерванного запуска
+    for stale in out_dir.glob("audiobook_*"):  # leftovers of an interrupted run
         if stale.is_dir():
             shutil.rmtree(stale, ignore_errors=True)
     work = Path(tempfile.mkdtemp(prefix="audiobook_", dir=out_dir))
@@ -350,11 +350,11 @@ def run(book: Book, opts, voice: str, reporter: ConsoleReporter | None = None) -
             rep.saving()
             encode_mp3(wav_path, tmp_mp3)
             tag_mp3(tmp_mp3, book, c, total)
-            tmp_mp3.replace(mp3_path)  # файл появляется под настоящим именем только когда он целиком готов
+            tmp_mp3.replace(mp3_path)  # the file appears under its real name only once it is complete
         except StopRequested:
             stopped = True
             break
-        except Exception as exc:  # одна плохая глава не должна останавливать всю книгу
+        except Exception as exc:  # one bad chapter must not stop the whole book
             rep.chapter_failed(c, exc)
             errors.append(c.title)
             remaining -= chars
@@ -380,10 +380,10 @@ def run(book: Book, opts, voice: str, reporter: ConsoleReporter | None = None) -
         pass
 
     if stopped:
-        rep.stage("Остановлено. Готовые главы сохранены; следующий запуск продолжит с первой неготовой.")
+        rep.stage("Stopped. Finished chapters are saved; the next run continues from the first unfinished one.")
         return 3
-    rep.stage(f"Готово за {fmt_minutes(time.time() - started_all)}. Папка: {out_dir}")
+    rep.stage(f"Done in {fmt_minutes(time.time() - started_all)}. Folder: {out_dir}")
     if errors:
-        rep.stage(f"Не удалось озвучить глав: {len(errors)}: {', '.join(errors)}. Подробности в {out_dir / '_convert.log'}")
+        rep.stage(f"Chapters that failed: {len(errors)}: {', '.join(errors)}. Details in {out_dir / '_convert.log'}")
         return 1
     return 0

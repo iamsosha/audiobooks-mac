@@ -1,4 +1,4 @@
-"""PDF: главы по заголовкам (размер шрифта), без колонтитулов, номеров страниц и сносок."""
+"""PDF: chapters by headings (font size), without running headers, page numbers and footnotes."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ _WORDS: set[str] | None = None
 
 
 def _dictionary() -> set[str]:
-    """Системный словарь macOS: нужен, чтобы отличить буквицу «A DEMOCRAT'S» от слова «ALMOST»."""
+    """macOS system dictionary: needed to tell a drop cap ("A DEMOCRAT'S") from a word ("ALMOST")."""
     global _WORDS
     if _WORDS is None:
         path = Path("/usr/share/dict/words")
@@ -26,24 +26,24 @@ def _dictionary() -> set[str]:
 
 
 def join_dropcap(cap: str, rest: str) -> str:
-    """Буквица (большая первая буква абзаца) приходит отдельным кусочком: решаем, склеивать ли её со словом."""
+    """A drop cap (the big first letter of a paragraph) comes as a separate piece: decide whether to join it to the word."""
     m = re.match(r"[A-Za-z]+", rest)
     first = m.group(0) if m else ""
     words = _dictionary()
     if cap.upper() in ("A", "I") and len(first) >= 3 and words:
-        # «A» + «DEMOCRAT'S» -> «A DEMOCRAT'S», но «A» + «LMOST» -> «ALMOST»
+        # "A" + "DEMOCRAT'S" -> "A DEMOCRAT'S", but "A" + "LMOST" -> "ALMOST"
         if first.lower() in words and (cap + first).lower() not in words:
             return cap + " " + rest
     return cap + rest
 
 
 def _is_superscript(span: dict, body: float) -> bool:
-    """Маленькие цифры над строкой: номера сносок. Их не озвучиваем."""
+    """Small digits above the line: footnote numbers. They are not voiced."""
     return bool(span["text"].strip()) and (span["size"] < body * 0.85 or (span["flags"] & 1 and span["size"] <= body * 1.1))
 
 
 def _block_text(block: dict, body: float, stats: collections.Counter) -> tuple[str, bool]:
-    """Текст блока (абзаца) и признак «это подзаголовок»."""
+    """Text of a block (paragraph) and whether it is a subheading."""
     line_spans = []
     sizes = []
     for ln in block.get("lines", []):
@@ -70,7 +70,7 @@ def _block_text(block: dict, body: float, stats: collections.Counter) -> tuple[s
             continue
         first_line = False
         if out.endswith("-") and len(out) > 1 and out[-2].isalpha() and text[:1].islower():
-            out = out[:-1] + text  # перенос слова: «govern-» + «ment»
+            out = out[:-1] + text  # hyphenated word: "govern-" + "ment"
             stats["hyphen_joins"] += 1
         else:
             out = f"{out} {text}" if out else text
@@ -79,7 +79,7 @@ def _block_text(block: dict, body: float, stats: collections.Counter) -> tuple[s
 
 def _body_font_size(doc) -> float:
     cnt: collections.Counter = collections.Counter()
-    for i in range(0, doc.page_count, max(1, doc.page_count // 40)):  # выборка страниц: быстрее и достаточно
+    for i in range(0, doc.page_count, max(1, doc.page_count // 40)):  # a sample of pages: faster and good enough
         for b in doc[i].get_text("dict")["blocks"]:
             for ln in b.get("lines", []):
                 for s in ln["spans"]:
@@ -88,7 +88,7 @@ def _body_font_size(doc) -> float:
 
 
 def _page_blocks(doc, body: float, stats: collections.Counter) -> list[list[tuple[str, bool]]]:
-    """Для каждой страницы: список (текст, подзаголовок?) без колонтитулов и номеров страниц."""
+    """For each page: a list of (text, is subheading) without running headers and page numbers."""
     pages: list[list[dict]] = []
     for pno in range(doc.page_count):
         page = doc[pno]
@@ -104,7 +104,7 @@ def _page_blocks(doc, body: float, stats: collections.Counter) -> list[list[tupl
             items.append({"text": text, "heading": is_heading, "margin": in_margin})
         pages.append(items)
 
-    # колонтитулы: текст в верхнем/нижнем поле, повторяющийся на многих страницах (цифры в счёт не идут)
+    # running headers/footers: text in the top/bottom margin repeated on many pages (digits are ignored)
     freq: collections.Counter = collections.Counter()
     for items in pages:
         for key in {re.sub(r"\d+", "#", it["text"].lower()) for it in items if it["margin"] and not it["heading"]}:
@@ -124,7 +124,7 @@ def _page_blocks(doc, body: float, stats: collections.Counter) -> list[list[tupl
 
 
 def _cover(doc) -> bytes | None:
-    """Если первая страница без текста, но с картинкой: это обложка."""
+    """If the first page has no text but has an image, it is the cover."""
     import pymupdf as fitz
 
     page = doc[0]
@@ -172,7 +172,7 @@ def read_pdf(path: Path, opts) -> Book:
             continue
         first_text, first_is_heading = items[0]
 
-        # начало служебного раздела в конце книги
+        # start of a back-matter section at the end of the book
         if cur is not None and matches_any(first_text, skip_names) and (first_is_heading or len(items) <= 3):
             if not opts.include_back_matter:
                 back_start_page = pno + 1
@@ -180,7 +180,7 @@ def read_pdf(path: Path, opts) -> Book:
             start_chapter(Chapter(first_text.strip(), first_text.strip(), [first_text.strip()], kind="back"), pno)
             items = items[1:]
 
-        # начало главы: «7» + «Foreign Aid», либо «Introduction» / «Введение» и т. п.
+        # chapter start: «7» + «Foreign Aid», or «Introduction» / «Введение» and the like
         start: Chapter | None = None
         consumed = 0
         if first_is_heading:
@@ -207,21 +207,21 @@ def read_pdf(path: Path, opts) -> Book:
             items = items[consumed:]
 
         if cur is None:
-            continue  # ещё идёт начало книги (обложка, оглавление, посвящение...)
+            continue  # still in the front of the book (cover, contents, dedication...)
 
         first_on_page = True
         for text, is_heading in items:
             if not re.search(r"[A-Za-zА-Яа-яЁё]", text):
                 continue
             if re.match(r"^(FIGURE|TABLE|Figure|Table|Рис\.|Рисунок|Таблица)\s*\d+(\.\d+)?\b", text) and len(text) < 200:
-                stats["captions_removed"] += 1  # подписи под рисунками на слух бесполезны
+                stats["captions_removed"] += 1  # figure captions are useless when listening
                 continue
             if is_heading:
-                text = re.sub(r"(?<=[A-Za-zА-Яа-яЁё?!.])\d+$", "", text)  # номер сноски, прилипший к подзаголовку
+                text = re.sub(r"(?<=[A-Za-zА-Яа-яЁё?!.])\d+$", "", text)  # footnote number stuck to a subheading
                 cur.paras.append(Para("heading", text))
                 first_on_page = False
                 continue
-            # абзац, который начался на прошлой странице и продолжается на этой, склеиваем
+            # a paragraph that started on the previous page and continues on this one is joined
             if (
                 first_on_page
                 and cur.paras

@@ -1,7 +1,7 @@
-"""EPUB: главы берём из оглавления (TOC), порядок текста — из spine (порядка чтения).
+"""EPUB: chapters come from the table of contents (TOC), text order from the spine (reading order).
 
-Всё, что идёт до первого пункта оглавления (обложка, титул, посвящение), считается служебным началом.
-Ссылки на сноски ([1], ¹) убираются, блоки сносок внутри глав не озвучиваются.
+Everything before the first TOC entry (cover, title page, dedication) counts as front matter.
+Footnote references ([1], ¹) are removed, and footnote blocks inside chapters are not voiced.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ NOTE_CLASS = re.compile(r"footnote|endnote|_idfootnote|note-?ref|noteref|fnref|s
 
 @dataclass
 class Block:
-    kind: str  # "heading" / "text" / "note" (текст сноски)
+    kind: str  # "heading" / "text" / "note" (footnote text)
     text: str
 
 
@@ -37,7 +37,7 @@ class TocEntry:
 
 
 def _clean_refs(soup) -> None:
-    """Убираем ссылки на сноски и сами блоки сносок, картинки, скрипты."""
+    """Remove footnote references and the footnote blocks themselves, images and scripts."""
     for el in soup.find_all(["script", "style", "img", "svg", "figure", "table"]):
         el.decompose()
     for el in soup.find_all(True):
@@ -47,7 +47,7 @@ def _clean_refs(soup) -> None:
         cls = " ".join(el.get("class") or []) if el.attrs else ""
         if el.name == "aside" or "footnote" in etype or "endnote" in etype or re.search(r"(^|\s)(_idfootnote|footnote|endnote)s?($|\s)", cls, re.IGNORECASE):
             if el.name not in ("a", "sup", "span"):
-                el["data-note"] = "1"  # текст сноски: в главах не читаем, в разделе «Примечания» — читаем
+                el["data-note"] = "1"  # footnote text: not read inside chapters, read in the "Notes" section
                 continue
         if el.name in ("a", "sup", "span") and (
             "noteref" in etype or (NOTE_TEXT.match(el.get_text()) and (el.name != "span" or NOTE_CLASS.search(cls)))
@@ -61,7 +61,7 @@ def _text(el) -> str:
     raw = el.get_text()
     lines = [re.sub(r"\s+", " ", x).strip() for x in raw.split("\n")]
     lines = [x for x in lines if x]
-    if len(lines) > 1:  # стихи и строки через <br>: каждая строка — короткая пауза
+    if len(lines) > 1:  # poems and lines split by <br>: each line gets a short pause
         lines = [x if x.endswith((".", ",", "!", "?", "…", ";", ":", "–", "—")) else x + "," for x in lines]
         text = " ".join(lines).rstrip(",")
     else:
@@ -70,7 +70,7 @@ def _text(el) -> str:
 
 
 def _blocks(soup) -> list[tuple[Block, set[str]]]:
-    """Абзацы документа по порядку + id элементов, встреченных до/внутри абзаца (для якорей оглавления)."""
+    """The document's paragraphs in order + ids of elements met before/inside each paragraph (for TOC anchors)."""
     out: list[tuple[Block, set[str]]] = []
     body = soup.body or soup
     pending_ids: set[str] = set()
@@ -155,7 +155,7 @@ def read_epub(path: Path, opts) -> Book:
     authors = [a[0].strip() for a in book.get_metadata("DC", "creator") if a and a[0]]
     author = opts.author or ", ".join(authors) or "Unknown"
 
-    # Весь текст книги в порядке чтения: (имя файла, абзац, id якорей)
+    # All of the book's text in reading order: (file name, paragraph, anchor ids)
     stream: list[tuple[str, Block, set[str]]] = []
     file_start: dict[str, int] = {}
     for idref, _linear in book.spine:
@@ -171,7 +171,7 @@ def read_epub(path: Path, opts) -> Book:
     file_start["__end__"] = len(stream)
 
     def resolve(entry: TocEntry) -> int | None:
-        # пути в оглавлении относительны к оглавлению; сравниваем по концу пути
+        # TOC paths are relative to the TOC; compare by the end of the path
         target = posixpath.normpath(entry.file) if entry.file else ""
         cands = [f for f in file_start if f != "__end__" and (f == target or f.endswith("/" + target) or target.endswith("/" + f) or posixpath.basename(f) == posixpath.basename(target))]
         if not cands:
@@ -187,7 +187,7 @@ def read_epub(path: Path, opts) -> Book:
         return start
 
     toc = _toc(book)
-    flat: list[tuple[int, TocEntry, int]] = []  # (позиция, пункт, уровень)
+    flat: list[tuple[int, TocEntry, int]] = []  # (position, entry, level)
 
     def collect(items, level):
         for e in items:
@@ -208,7 +208,7 @@ def read_epub(path: Path, opts) -> Book:
         for k, (pos, entry, _level) in enumerate(flat):
             node = Node(entry.title)
             blocks = [b for _, b, _ in stream[pos : positions[k + 1]]]
-            # первый заголовок главы обычно повторяет пункт оглавления: не читаем дважды
+            # the first chapter heading usually repeats the TOC entry: do not read it twice
             if blocks and blocks[0].kind == "heading" and _same(blocks[0].text, entry.title):
                 blocks = blocks[1:]
             node.paras = _paras(blocks, entry.title)
@@ -230,7 +230,7 @@ def read_epub(path: Path, opts) -> Book:
             front = " ".join(b.text for _, b, _ in stream[: flat[0][0]])
             skipped.append(skip("start", "outside_toc", front[:70] + "…"))
     else:
-        # оглавления нет: каждый файл книги — отдельный раздел, название — его первый заголовок
+        # no TOC: each book file is its own section, titled by its first heading
         notes.append(note("no_toc"))
         files = [f for f in file_start if f != "__end__"]
         for i, f in enumerate(files):
@@ -239,7 +239,7 @@ def read_epub(path: Path, opts) -> Book:
             head = blocks[0].text if blocks and blocks[0].kind == "heading" else ""
             top.append(Node(head, _paras(blocks[1:] if head else blocks, head)))
 
-    # «1. Название» -> «Глава 1. Название» (так и диктор скажет «Глава первая»)
+    # «1. Название» -> «Глава 1. Название» (so the narrator says «Глава первая»)
     word = "Глава" if _lang_of(opts, book, stream) == "ru" else "Chapter"
 
     def numbered(nodes: list[Node], depth: int = 0) -> None:
@@ -261,7 +261,7 @@ def read_epub(path: Path, opts) -> Book:
 
 
 def _paras(blocks: list[Block], title: str) -> list[Para]:
-    """Тексты сносок оставляем только в самом разделе примечаний (он озвучивается лишь по галочке)."""
+    """Footnote texts are kept only in the notes section itself (which is voiced only when selected)."""
     from .. import lang_en, lang_ru
     from ..textutil import matches_any
 

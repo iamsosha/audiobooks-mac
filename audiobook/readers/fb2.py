@@ -1,4 +1,4 @@
-"""FB2: XML-книга. Разделы (section) с заголовками дают структуру глав, сноски лежат отдельно и не озвучиваются."""
+"""FB2: an XML book. Sections with titles give the chapter structure; footnotes are stored separately and are not voiced."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _local(el) -> str:
 
 
 def _is_note_ref(el) -> bool:
-    """Ссылка на сноску: <a type="note">[12]</a> или <sup>12</sup>."""
+    """Footnote reference: <a type="note">[12]</a> or <sup>12</sup>."""
     tag = _local(el)
     text = "".join(el.itertext()).strip()
     if tag == "a" and (el.get("type") == "note" or re.fullmatch(r"[\[{(]?\d+[\]})]?|\*+", text)):
@@ -31,7 +31,7 @@ def _is_note_ref(el) -> bool:
 
 
 def _inline(el) -> str:
-    """Текст абзаца со всеми выделениями, но без ссылок на сноски."""
+    """Paragraph text with all emphasis, but without footnote references."""
     parts = [el.text or ""]
     for ch in el:
         if not (_is_note_ref(ch) or _local(ch) in SKIP_INLINE):

@@ -1,8 +1,8 @@
-"""Русский: подготовка текста к озвучке (Silero).
+"""Russian: preparing text for voicing (Silero).
 
-Silero читает только русские буквы и простую пунктуацию: ни цифр, ни латиницы, ни кавычек.
-Поэтому всё это превращаем в русские слова: числа — с правильным падежом и родом,
-сокращения — полностью, английские слова — русскими буквами.
+Silero reads only Russian letters and simple punctuation: no digits, no Latin letters, no quotation marks.
+So all of these are turned into Russian words: numbers with the right case and gender,
+abbreviations spelled out in full, English words in Russian letters.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from .textutil import ROMAN, roman_to_int
 CODE = "ru"
 DEFAULT_VOICE = "eugene"
 CHARS_PER_SECOND = 13.0
-SPEEDUP_GUESS = 40.0  # замер на M5: 70x на коротком тексте, берём с запасом
+SPEEDUP_GUESS = 40.0  # measured on an M5: 70x on a short text; take it with a margin
 CHAPTER_WORD = "Глава"
 
 CONTENT_NAMES = (
@@ -29,7 +29,7 @@ SKIP_NAMES = (
 )
 
 # ------------------------------------------------------------------------------------------
-# Морфология: род и падеж слова после числа
+# Morphology: gender and case of the word after a number
 # ------------------------------------------------------------------------------------------
 
 CASES = {
@@ -47,7 +47,7 @@ PREP_LOCT = {"о", "об", "обо", "при"}
 
 @lru_cache(maxsize=1)
 def _morph():
-    """Русский словарь. Ставится вместе с русским голосом; без него числа читаются в простой форме."""
+    """Russian dictionary. Installed together with the Russian voice; without it, numbers are read in their basic form."""
     try:
         import pymorphy3
     except ImportError:
@@ -82,7 +82,7 @@ def _word_before(s: str, pos: int) -> str:
 
 
 def _following_noun(words: list[str]):
-    """Существительное сразу после числа или через одно-два прилагательных («5 новых книг»)."""
+    """The noun right after a number, or after one or two adjectives («5 новых книг»)."""
     for w in words:
         noun = _noun(w)
         if noun is not None:
@@ -136,7 +136,7 @@ def cardinal_in_context(num: str, s: str, start: int, end: int) -> str:
 
 
 def agree(word: str, n: float) -> str:
-    """Слово в форме, согласованной с числом: процент -> «5 процентов», «2 процента»."""
+    """A word in the form that agrees with the number: процент -> «5 процентов», «2 процента»."""
     if _morph() is None:
         return word
     p = _morph().parse(word)[0]
@@ -148,7 +148,7 @@ def agree(word: str, n: float) -> str:
 
 
 # ------------------------------------------------------------------------------------------
-# Правила для чисел
+# Rules for numbers
 # ------------------------------------------------------------------------------------------
 
 YEAR_FORMS = {
@@ -163,7 +163,7 @@ CENTURY_FORMS = {
     "векам": ("dative", True), "веками": ("instrumental", True), "веках": ("prepositional", True),
 }
 MONTHS = "января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря"
-SUFFIX_FORMS = {  # «5-й», «1990-х», «2-я»
+SUFFIX_FORMS = {  # ordinals with a suffix: «5-й», «1990-х», «2-я»
     "х": ("genitive", "m", True), "ых": ("genitive", "m", True), "их": ("genitive", "m", True),
     "е": ("nominative", "m", True), "ые": ("nominative", "m", True), "ие": ("nominative", "m", True),
     "й": ("nominative", "m", False), "ый": ("nominative", "m", False), "ий": ("nominative", "m", False),
@@ -180,7 +180,7 @@ UNIT_ABBR = {
 
 
 def _period_noun(m, forms: dict, abbr_one: str, abbr_many: str, noun_sing: tuple[str, str], noun_plur: tuple[str, str]):
-    """Годы и века: «в 1990 году», «1970-х годов», «XX веке», «1990–2000 гг.»."""
+    """Years and centuries: «в 1990 году», «1970-х годов», «XX веке», «1990–2000 гг.»."""
     s = m.string
     first, second, noun = m.group(1), m.group(2), m.group(3).lower()
     prev = _word_before(s, m.start())
@@ -195,7 +195,7 @@ def _period_noun(m, forms: dict, abbr_one: str, abbr_many: str, noun_sing: tuple
         if case == "prepositional" and prev in PREP_DATV | {"по"}:
             case = "dative"
         noun_word = m.group(3)
-    # «вышло в 1967 г.» в конце предложения: точка сокращения была и концом предложения
+    # «вышло в 1967 г.» at the end of a sentence: the abbreviation dot also ends the sentence
     rest = s[m.end() :].lstrip()
     end = "." if noun.endswith(".") and (not rest or rest[:1].isupper()) else ""
     if second:
@@ -252,21 +252,21 @@ def _numbers(t: str) -> str:
     t = re.sub(rf"(\d+)\s?[-–]\s?({sfx_alt})(?![А-Яа-яЁё])", suffix, t)
     t = re.sub(r"№\s?", "номер ", t)
     t = re.sub(r"§\s?", "параграф ", t)
-    # диапазоны «5–7» -> «5 – 7», дальше каждое число отдельно
+    # ranges «5–7» -> «5 – 7», then each number on its own
     t = re.sub(r"(?<=\d)\s?[–—-]\s?(?=\d)", " – ", t)
     t = re.sub(r"\d+(?:[.,]\d+)?", lambda m: cardinal_in_context(m.group(0), m.string, m.start(), m.end()), t)
     return t
 
 
 # ------------------------------------------------------------------------------------------
-# Римские цифры, сокращения, латиница, аббревиатуры
+# Roman numerals, abbreviations, Latin script, acronyms
 # ------------------------------------------------------------------------------------------
 
 ROMAN_CONTEXT = r"(?=\s*(?:[-–]\s*[IVXLC]+\s+)?(?:век|века|веке|веком|веку|веков|веках|вв?\.|тысячелети|съезд|том|тома|части|часть|глава|главы|созыв|династи))"
 
 
 def _roman(t: str) -> str:
-    # «XX век», «XIX–XX вв.» -> арабские цифры, дальше их обработают правила для веков
+    # «XX век», «XIX–XX вв.» -> Arabic numerals, then the century rules handle them
     t = re.sub(rf"\b([IVXLC]{{1,7}})\b{ROMAN_CONTEXT}", lambda m: str(roman_to_int(m.group(1))) if ROMAN.match(m.group(1)) else m.group(1), t)
     t = re.sub(r"\b([IVXLC]{1,7})(\s?[–-]\s?)([IVXLC]{1,7})\b(?=\s+(?:век|вв?\.))",
                lambda m: f"{roman_to_int(m.group(1))}{m.group(2)}{roman_to_int(m.group(3))}" if ROMAN.match(m.group(1)) and ROMAN.match(m.group(3)) else m.group(0), t)
@@ -286,7 +286,7 @@ ABBREVIATIONS = [
     (r"\bлат\.", "латинский"), (r"\bфр\.", "французский"), (r"\bнем\.", "немецкий"), (r"\bгреч\.", "греческий"),
 ]
 
-EN_WORDS = {  # частые английские слова в русских текстах
+EN_WORDS = {  # common English words in Russian texts
     "design": "дизайн", "self": "селф", "management": "менеджмент", "manager": "менеджер", "mind": "майнд",
     "worker": "воркер", "life": "лайф", "coaching": "коучинг", "coach": "коуч", "startup": "стартап",
     "online": "онлайн", "offline": "офлайн", "digital": "диджитал", "marketing": "маркетинг", "story": "стори",
@@ -324,7 +324,7 @@ def _translit_word(word: str) -> str:
     if low in EN_WORDS:
         return EN_WORDS[low]
     letters = re.sub(r"[^A-Za-z]", "", word)
-    # аббревиатура без гласных или очень короткая: по буквам («CX» -> «си экс»)
+    # acronym without vowels or very short: spelled out letter by letter («CX» -> «си экс»)
     if letters.isupper() and (len(letters) <= 3 or not re.search(r"[AEIOUY]", letters)):
         return " ".join(EN_LETTERS[ch] for ch in letters.lower())
     out, i = "", 0
@@ -339,7 +339,7 @@ def _translit_word(word: str) -> str:
         else:
             i += 1
     if low.endswith("e") and len(low) > 3 and out.endswith("е"):
-        out = out[:-1]  # немая e на конце: «life» -> «лиф», а не «лифе»
+        out = out[:-1]  # silent final e: «life» -> «лиф», not «лифе»
     return out
 
 
@@ -363,7 +363,7 @@ def _acronyms(t: str) -> str:
         w = m.group(0)
         if w in RU_ACRONYMS:
             return RU_ACRONYMS[w]
-        if not re.search(r"[АЕЁИОУЫЭЮЯ]", w):  # без гласных не произнести как слово: по буквам
+        if not re.search(r"[АЕЁИОУЫЭЮЯ]", w):  # cannot be pronounced as a word without vowels: spell it out letter by letter
             return " ".join(RU_LETTERS.get(ch, ch) for ch in w.lower())
         return w.lower()
 
@@ -371,15 +371,15 @@ def _acronyms(t: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------
-# Главное
+# Main entry point
 # ------------------------------------------------------------------------------------------
 
 
 def normalize_text(text: str) -> str:
     t = text.replace(" ", " ").replace("­", "").replace(" ", " ").replace(" ", " ")
     t = re.sub(r"https?://\S+|www\.\S+", "", t)
-    t = re.sub(r"\[\d+(?:\s*[,–-]\s*\d+)*\]|\{\d+\}", "", t)  # сноски [12]
-    t = re.sub(r"(?<=[А-Яа-яЁё.,!?»])\*+", "", t)  # сноски-звёздочки
+    t = re.sub(r"\[\d+(?:\s*[,–-]\s*\d+)*\]|\{\d+\}", "", t)  # footnote markers [12]
+    t = re.sub(r"(?<=[А-Яа-яЁё.,!?»])\*+", "", t)  # asterisk footnote markers
     t = re.sub(r"\.\s?\.\s?\.", "…", t)
     for pat, rep in ABBREVIATIONS:
         t = re.sub(pat, rep, t)
@@ -387,7 +387,7 @@ def normalize_text(text: str) -> str:
     t = _numbers(t)
     t = _latin(t)
     t = _acronyms(t)
-    # Silero понимает только . , ! ? : ; – - … : остальное заменяем
+    # Silero only understands . , ! ? : ; – - … : everything else is replaced
     t = re.sub(r"[«»\"“”„‟'‘’`]", " ", t)
     t = re.sub(r"\s*[(\[]\s*", ", ", t)
     t = re.sub(r"\s*[)\]]\s*", ", ", t)
@@ -406,7 +406,7 @@ TITLE_WORDS = {"глава": "f", "часть": "f", "книга": "f", "лек�
 
 
 def normalize_title(title: str) -> str:
-    """«Глава 1. Название» -> «Глава первая. Название», «§ 15» -> «Параграф пятнадцатый»."""
+    """Chapter titles read aloud: «Глава 1. Название» -> «Глава первая. Название», «§ 15» -> «Параграф пятнадцатый»."""
     t = title.strip()
     t = re.sub(r"^§\s*(\d+)\.?", lambda m: f"Параграф {ordinal(int(m.group(1)))}.", t)
 

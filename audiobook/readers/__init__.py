@@ -1,4 +1,4 @@
-"""Читатели форматов: каждый превращает файл в общую модель Book."""
+"""Format readers: each turns a file into the shared Book model."""
 
 from __future__ import annotations
 
@@ -23,4 +23,4 @@ def read_book(path: Path, opts) -> Book:
         from .epub import read_epub
 
         return read_epub(path, opts)
-    raise ValueError(f"Формат {ext} пока не поддерживается. Умею: {', '.join(SUPPORTED)}")
+    raise ValueError(f"The {ext} format isn't supported. Supported: {', '.join(SUPPORTED)}")

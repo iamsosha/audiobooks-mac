@@ -1,4 +1,4 @@
-"""Английский: подготовка текста к озвучке (Kokoro)."""
+"""English: preparing text for voicing (Kokoro)."""
 
 from __future__ import annotations
 
@@ -8,13 +8,13 @@ from .textutil import ROMAN, roman_to_int
 
 CODE = "en"
 DEFAULT_VOICE = "af_bella"
-CHARS_PER_SECOND = 15.0  # сколько знаков диктор произносит за секунду
-SPEEDUP_GUESS = 12.0  # во сколько раз озвучка быстрее реального времени (замерено на M5)
+CHARS_PER_SECOND = 15.0  # how many characters the narrator speaks per second
+SPEEDUP_GUESS = 12.0  # how many times faster than real time voicing runs (measured on an M5)
 CHAPTER_WORD = "Chapter"
 
-# Разделы, с которых начинается настоящий текст книги (кроме пронумерованных глав)
+# Sections where the actual text of the book starts (besides numbered chapters)
 CONTENT_NAMES = ("introduction", "prologue", "preface", "foreword", "epilogue", "conclusion", "afterword")
-# Служебные разделы: не озвучиваем, пока не попросят
+# Service sections: not voiced unless asked for
 SKIP_NAMES = (
     "contents", "table of contents", "copyright", "dedication", "title page", "epigraph",
     "acknowledgment", "acknowledgments", "acknowledgement", "acknowledgements", "notes", "endnotes", "footnotes",
@@ -29,7 +29,7 @@ def _is_caps(tok: str) -> bool:
 
 
 def fix_allcaps(text: str) -> str:
-    """Первая строка главы напечатана ЗАГЛАВНЫМИ: озвучка прочла бы её по буквам. Переводим в обычный регистр."""
+    """The first line of a chapter is printed in CAPITALS: the voice would spell it out letter by letter. Convert it to normal case."""
     toks = text.split(" ")
     out = list(toks)
     i = 0
@@ -39,11 +39,11 @@ def fix_allcaps(text: str) -> str:
             continue
         j = i
         count = 0
-        # внутри такой строки могут быть и «A», «I», и числа («IN LATE 1901, VLADIMIR...»)
+        # such a line can also contain "A", "I" and numbers ("IN LATE 1901, VLADIMIR...")
         while j < len(toks) and (_is_caps(toks[j]) or toks[j] in ("A", "I") or re.fullmatch(r"[\d$,.%']+", toks[j])):
             count += _is_caps(toks[j])
             j += 1
-        if count >= 3:  # три и больше слов подряд: это целое предложение, а не аббревиатура
+        if count >= 3:  # three or more words in a row: a whole sentence, not an abbreviation
             for k in range(i, j):
                 w = toks[k].lower()
                 prev = out[k - 1] if k > i else (toks[i - 1] if i > 0 else "")
@@ -57,12 +57,12 @@ def fix_allcaps(text: str) -> str:
 
 
 def normalize_text(text: str) -> str:
-    """Приводим текст к виду, удобному для озвучки."""
+    """Bring the text into a form that is easy to voice."""
     t = text
-    t = t.replace(" ", " ").replace("­", "")  # неразрывный пробел, мягкий перенос
+    t = t.replace(" ", " ").replace("­", "")  # non-breaking space, soft hyphen
     t = t.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
-    t = re.sub(r"https?://\S+|www\.\S+", "", t)  # ссылки не озвучиваем
-    t = re.sub(r"\[\d+(?:\s*[,–-]\s*\d+)*\]", "", t)  # сноски вида [12]
+    t = re.sub(r"https?://\S+|www\.\S+", "", t)  # links are not voiced
+    t = re.sub(r"\[\d+(?:\s*[,–-]\s*\d+)*\]", "", t)  # footnote markers like [12]
     t = re.sub(r"(?:\.\s){2,}\.", "...", t).replace("…", "...")
     t = re.sub(r"\be\.g\.,?", "for example,", t)
     t = re.sub(r"\bi\.e\.,?", "that is,", t)
@@ -71,14 +71,14 @@ def normalize_text(text: str) -> str:
     t = re.sub(r"\bMrs\.", "Missus", t)
     t = re.sub(r"\bDr\.", "Doctor", t)
     t = t.replace("&", " and ").replace("%", " percent").replace("§", "section ")
-    t = re.sub(r"(?<=\d)\s?[–—-]\s?(?=\d)", " to ", t)  # диапазоны: 1990-2000
-    t = re.sub(r"(?<=\w) - (?=\w)", "-", t)  # «3 - D» -> «3-D» (так выглядят дефисы после извлечения из PDF)
+    t = re.sub(r"(?<=\d)\s?[–—-]\s?(?=\d)", " to ", t)  # ranges: 1990-2000
+    t = re.sub(r"(?<=\w) - (?=\w)", "-", t)  # "3 - D" -> "3-D" (hyphens look like this after PDF extraction)
     t = fix_allcaps(re.sub(r"\s+", " ", t).strip())
     return re.sub(r"\s+", " ", t).strip()
 
 
 def normalize_title(title: str) -> str:
-    """Названия: римские цифры читаем как числа, «Chapter 7» -> «Chapter seven»."""
+    """Titles: Roman numerals are read as numbers, "Chapter 7" -> "Chapter seven"."""
     from num2words import num2words
 
     def fix(tok: str) -> str:

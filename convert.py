@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Конвертер книги в аудио: одна глава (или параграф длинной главы) = один MP3.
+"""Book-to-audio converter: one chapter (or one section of a long chapter) = one MP3.
 
-Форматы: PDF, FB2 (EPUB следующим шагом). Языки: английский (голос Bella, Kokoro) и русский (голос eugene, Silero).
-Язык определяется сам; можно указать --lang en или --lang ru. Всё локально, в интернет ничего не уходит.
+Formats: EPUB, FB2, PDF. Languages: English (voice Bella, Kokoro) and Russian (voice eugene, Silero).
+The language is detected automatically; you can set --lang en or --lang ru. Everything is local, nothing goes online.
 
-Примеры:
-  uv run python convert.py book.fb2 --plan        # только показать, как книга разрежется
-  uv run python convert.py book.fb2 --preview     # озвучить 1-2 минуты начала для проверки
-  uv run python convert.py book.fb2               # озвучить всю книгу (прерванную — продолжит)
-  uv run python convert.py book.pdf --only 3      # только третий файл
+Examples:
+  uv run python convert.py book.fb2 --plan        # only show how the book will be split
+  uv run python convert.py book.fb2 --preview     # voice 1-2 minutes of the start as a check
+  uv run python convert.py book.fb2               # voice the whole book (an interrupted run resumes)
+  uv run python convert.py book.pdf --only 3      # only the third file
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # папка проекта, где лежит пакет audiobook
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # project folder that holds the audiobook package
 
 from audiobook import lang_en, lang_ru  # noqa: E402
 from audiobook.pipeline import prepare, print_plan, run  # noqa: E402
@@ -27,32 +27,32 @@ DEFAULT_VOICES = {"en": lang_en.DEFAULT_VOICE, "ru": lang_ru.DEFAULT_VOICE}
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Книга -> MP3 по главам (локально)")
-    ap.add_argument("book", help=f"путь к файлу книги ({', '.join(SUPPORTED)})")
-    ap.add_argument("--lang", choices=["auto", "en", "ru"], default="auto", help="язык книги (по умолчанию определяется сам)")
-    ap.add_argument("--title", help="название книги (по умолчанию из файла)")
-    ap.add_argument("--author", help="автор (по умолчанию из файла)")
-    ap.add_argument("--voice", help="голос (по умолчанию: Bella для английского, eugene для русского)")
-    ap.add_argument("--speed", type=float, default=1.0, help="скорость речи, только для английского (1.0 = обычная)")
-    ap.add_argument("--out", default=str(Path(__file__).resolve().parent / "output"), help="куда класть папку с книгой")
+    ap = argparse.ArgumentParser(description="Book -> MP3 by chapter (offline)")
+    ap.add_argument("book", help=f"path to the book file ({', '.join(SUPPORTED)})")
+    ap.add_argument("--lang", choices=["auto", "en", "ru"], default="auto", help="language of the book (default: detected)")
+    ap.add_argument("--title", help="book title (default: from the file)")
+    ap.add_argument("--author", help="author (default: from the file)")
+    ap.add_argument("--voice", help="voice (default: Bella for English, eugene for Russian)")
+    ap.add_argument("--speed", type=float, default=1.0, help="speech speed, English only (1.0 = normal)")
+    ap.add_argument("--out", default=str(Path.home() / "Audiobooks"), help="where to put the book's folder")
     ap.add_argument("--start-at", choices=["intro", "chapter1"], default="intro",
-                    help="PDF: intro — с введения (по умолчанию); chapter1 — с первой пронумерованной главы")
+                    help="PDF: intro = from the introduction (default); chapter1 = from the first numbered chapter")
     ap.add_argument("--max-chars", type=int, default=50000,
-                    help="глава длиннее этого (≈1 ч звука) делится на свои подразделы, например параграфы §")
-    ap.add_argument("--include-front-matter", action="store_true", help="не отрезать служебное в начале книги")
-    ap.add_argument("--include-back-matter", action="store_true", help="озвучить благодарности, примечания, указатель и т. п.")
-    ap.add_argument("--plan", action="store_true", help="только показать, как книга разрежется на файлы, без озвучки")
-    ap.add_argument("--preview", action="store_true", help="озвучить 1-2 минуты начала одной главы (по умолчанию первой)")
-    ap.add_argument("--only", help="озвучить только эти файлы по порядку, например 1,3 или 2-4")
-    ap.add_argument("--force", action="store_true", help="переозвучить уже готовые файлы")
+                    help="a chapter longer than this (≈1 h of audio) is split into its subsections, e.g. § sections")
+    ap.add_argument("--include-front-matter", action="store_true", help="don't cut the front matter at the start of the book")
+    ap.add_argument("--include-back-matter", action="store_true", help="also voice acknowledgments, notes, index and the like")
+    ap.add_argument("--plan", action="store_true", help="only show how the book will be split into files, without voicing")
+    ap.add_argument("--preview", action="store_true", help="voice 1-2 minutes from the start of one chapter (default: the first)")
+    ap.add_argument("--only", help="voice only these files, by number, e.g. 1,3 or 2-4")
+    ap.add_argument("--force", action="store_true", help="re-voice files that are already done")
     opts = ap.parse_args()
 
     src = Path(opts.book).expanduser()
     if not src.exists():
-        print(f"Не нахожу файл: {src}")
+        print(f"File not found: {src}")
         return 2
     if src.suffix.lower() not in SUPPORTED:
-        print(f"Формат {src.suffix} пока не поддерживается. Умею: {', '.join(SUPPORTED)}")
+        print(f"The {src.suffix} format isn't supported. Supported: {', '.join(SUPPORTED)}")
         return 2
 
     book = read_book(src, opts)
@@ -62,7 +62,7 @@ def main() -> int:
     if opts.plan:
         return 0
     if not book.chapters:
-        print("Не нашёл глав для озвучки.")
+        print("No chapters found to voice.")
         return 2
     print()
     return run(book, opts, voice)

@@ -27,7 +27,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-warnings.filterwarnings("ignore")  # технические предупреждения библиотек не показываем
+warnings.filterwarnings("ignore")  # hide technical warnings from libraries
 logging.disable(logging.WARNING)
 
 from audiobook import lang_en, lang_ru  # noqa: E402
@@ -44,8 +44,8 @@ from audiobook.pipeline import (  # noqa: E402
 )
 from audiobook.readers import SUPPORTED, read_book  # noqa: E402
 
-DEFAULT_OUT = HERE / "output"
-SETTINGS = HERE / ".settings.json"  # запоминаем последнюю папку для результатов
+DEFAULT_OUT = Path.home() / "Audiobooks"  # ~/Audiobooks: easy to find in Finder, outside the project folder
+SETTINGS = HERE / ".settings.json"  # remember the last folder used for results
 VOICES = {"en": lang_en.DEFAULT_VOICE, "ru": lang_ru.DEFAULT_VOICE}
 VOICE_NAMES = {"af_bella": "Bella", "eugene": "Eugene"}
 LANG_NAMES = {"en": "English", "ru": "Russian"}
@@ -62,7 +62,7 @@ BOLD, DIM, GREEN, YELLOW, RED, CYAN, RESET = (
 
 
 def flush_keys() -> None:
-    """Выбросить нажатия, сделанные до вопроса (например, во время озвучки), чтобы они не ответили за тебя."""
+    """Discard key presses made before the question (for example, during voicing) so they do not answer for you."""
     if sys.stdin.isatty():
         import termios
 
@@ -86,7 +86,7 @@ def key_label(key: str) -> str:
 
 
 def option(key: str, text: str) -> None:
-    """Одна строка меню: клавиша и что она делает."""
+    """One menu line: the key and what it does."""
     print(f"   {BOLD}{key_label(key):<6}{RESET} {text}")
 
 
@@ -95,7 +95,7 @@ def wrong_key(keys: list[str]) -> None:
 
 
 def choose(options: list[tuple[str, str]]) -> str:
-    """Показать варианты (клавиша, описание) и ждать ровно одну из этих клавиш. Пустая клавиша = Enter."""
+    """Show the options (key, description) and wait for exactly one of these keys. An empty key = Enter."""
     for key, text in options:
         option(key, text)
     keys = [k for k, _ in options]
@@ -115,14 +115,14 @@ def minutes(m: float) -> str:
 
 
 def short(path: Path) -> str:
-    """~/… вместо длинного /Users/имя/…"""
+    """~/… instead of the long /Users/name/…"""
     s = str(path)
     home = str(Path.home())
     return "~" + s[len(home):] if s.startswith(home) else s
 
 
 def parse_path(raw: str) -> Path:
-    try:  # Terminal вставляет перетащенный путь с «\ » вместо пробелов или в кавычках
+    try:  # Terminal pastes a dragged path with "\ " instead of spaces, or in quotes
         raw = shlex.split(raw)[0]
     except (ValueError, IndexError):
         raw = raw.strip("'\"")
@@ -145,11 +145,11 @@ def save_settings(**kw) -> None:
         pass
 
 
-QUIET_TEST = os.environ.get("AUDIOBOOKS_TEST") == "1"  # только для автотестов: не открывать окна Finder
+QUIET_TEST = os.environ.get("AUDIOBOOKS_TEST") == "1"  # for automated tests only: do not open Finder windows
 
 
 def reveal(path: Path, select_file: bool = False) -> None:
-    """Показать папку (или выделить файл) в Finder."""
+    """Show a folder (or select a file) in Finder."""
     if not QUIET_TEST:
         subprocess.run(["open", "-R", str(path)] if select_file else ["open", str(path)], check=False)
 
@@ -167,8 +167,8 @@ def make_opts(lang: str, back: bool, out: Path, only: str | None = None) -> argp
     )
 
 
-BACK = "back"  # ответ «вернуться на шаг назад»
-_BOOKS: dict = {}  # уже прочитанные варианты книги: назад-вперёд не перечитывает файл
+BACK = "back"  # the "go back one step" answer
+_BOOKS: dict = {}  # book variants already read: going back and forth does not reread the file
 
 
 def load(path: Path, lang: str, back: bool):
@@ -185,7 +185,7 @@ def load(path: Path, lang: str, back: bool):
 
 
 def extras_of(book) -> list[str]:
-    """Служебные разделы в конце, которые можно добавить по желанию."""
+    """Back-matter sections that can be added if wanted."""
     return [s["value"] for s in book.skipped if s["where"] == "end" and s["kind"] == "section"]
 
 
@@ -195,10 +195,10 @@ def selected(book, only: str | None) -> list:
 
 
 def installed_languages() -> list[str]:
-    """Голоса, которые установлены (их выбирают при установке: ./install.sh или audiobooks --add-language)."""
+    """Installed voices (chosen during installation: ./install.sh or audiobooks --add-language)."""
     from importlib import metadata
 
-    def has(package: str) -> bool:  # по записи об установке: оставшаяся папка с моделью — не в счёт
+    def has(package: str) -> bool:  # based on the install record: a leftover model folder does not count
         try:
             metadata.version(package)
             return True
@@ -222,7 +222,7 @@ def back_hint() -> None:
 
 
 def step_book() -> Path | None:
-    """Путь к книге или None, если пользователь решил выйти (q)."""
+    """Path to the book, or None if the user chose to quit (q)."""
     print(f"\n{BOLD}1. Book{RESET}")
     print("   Drag the book file (EPUB, FB2 or PDF) into this window and press Enter,")
     print("   or press Enter to choose it in Finder.")
@@ -258,7 +258,7 @@ def step_language(path: Path):
     if not available:
         raise SystemExit("No voices are installed. Run ./install.sh in the audiobook-tool folder.")
     default = detected if detected in available else available[0]
-    order = [default] + [c for c in available if c != default]  # найденный язык первым, на Enter
+    order = [default] + [c for c in available if c != default]  # the detected language first, on Enter
     keys = {("" if code == default else letters[code]): code for code in order}
     print(f"\n{BOLD}2. Language{RESET} {DIM}— the book looks {LANG_NAMES[detected]}{RESET}")
     if detected not in available:
@@ -296,7 +296,7 @@ def step_folder(book):
         if folder.exists() and not folder.is_dir():
             print(f"   {RED}That's a file, not a folder.{RESET} Try again.")
             continue
-        if not folder.exists():
+        if not folder.exists() and raw:  # only ask about a folder the user typed or dragged in, not the offered default
             print(f"   {short(folder)} doesn't exist.")
             if choose([("", "create it when voicing starts"), ("..", "choose another folder")]) == "..":
                 print(f"   Drag a folder here, press Enter for {short(last)}, or type f.")
@@ -308,7 +308,7 @@ def step_folder(book):
 
 
 def step_chapters(path: Path, book):
-    """(книга, выбор глав или None = все) или BACK."""
+    """(book, chosen chapters or None = all) or BACK."""
     lang = book.lang
     extras = extras_of(book)
     full = load(path, lang, True) if extras else book
@@ -335,7 +335,7 @@ def step_chapters(path: Path, book):
         picked = choose_chapters(full)
         if picked is not BACK:
             return picked
-        # «..» в списке глав: снова показываем меню шага 4
+        # ".." in the chapter list: show the step 4 menu again
 
 
 def choose_chapters(book):
@@ -364,7 +364,7 @@ def choose_chapters(book):
 
 
 def step_confirm(book, folder: Path, only: str | None, auto: bool = False) -> str:
-    """«start», «back» или «cancel». auto=True (флаг --yes): не спрашивать, сразу начинать."""
+    """Returns "start", "back" or "cancel". auto=True (the --yes flag): do not ask, start right away."""
     opts = make_opts(book.lang, False, folder, only)
     out = output_dir(book, opts)
     width = max(2, len(str(len(book.chapters))))
@@ -401,7 +401,7 @@ def step_confirm(book, folder: Path, only: str | None, auto: bool = False) -> st
 
 
 class KeyWatcher:
-    """Слушает клавиатуру во время озвучки: q — остановиться. Enter нажимать не нужно."""
+    """Listens to the keyboard during voicing: q stops. No need to press Enter."""
 
     def __init__(self, on_stop) -> None:
         self.on_stop = on_stop
@@ -415,7 +415,7 @@ class KeyWatcher:
 
         self.fd = sys.stdin.fileno()
         self.old = termios.tcgetattr(self.fd)
-        tty.setcbreak(self.fd)  # клавиши приходят сразу и не печатаются на экране
+        tty.setcbreak(self.fd)  # keys arrive immediately and are not echoed on screen
         self.alive = True
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
@@ -440,12 +440,12 @@ class KeyWatcher:
 
 
 class LiveReporter(ConsoleReporter):
-    """Строка на каждую главу, под ней живой прогресс-бар и подсказка «q — стоп»."""
+    """One line per chapter, with a live progress bar and a "q to stop" hint under it."""
 
     def __init__(self) -> None:
         super().__init__()
         self.stop = False
-        self.created: list[Path] = []  # MP3, сделанные в этом запуске
+        self.created: list[Path] = []  # MP3s made in this run
         self.opened = False
         self.last_stage = ""
         self.count = 0
@@ -456,7 +456,7 @@ class LiveReporter(ConsoleReporter):
         self.eta_at = 0.0
         self.estimated = True
         self.skipped = 0
-        self.in_progress = False  # идёт ли сейчас глава (для сообщения при остановке)
+        self.in_progress = False  # whether a chapter is in progress right now (for the stop message)
         self.live = False
         self._drawn = 0.0
         self._lock = threading.RLock()
@@ -468,7 +468,7 @@ class LiveReporter(ConsoleReporter):
 
     # --- events from the converter ---
     def attach(self, log: Log, out_dir: Path) -> None:
-        self.log = lambda msg, console=True: log(msg, console=False)  # подробности — в _convert.log
+        self.log = lambda msg, console=True: log(msg, console=False)  # details go to _convert.log
 
     def begin(self, total_chars: int, count: int) -> None:
         super().begin(total_chars, count)
@@ -506,7 +506,7 @@ class LiveReporter(ConsoleReporter):
         self.in_progress = False
         self.created.append(path)
         self.say(f"  {GREEN}✓ Saved{RESET} {path.name}  {DIM}({minutes(took / 60)}){RESET}")
-        if not self.opened:  # первый готовый файл: сразу показываем его в Finder, можно слушать
+        if not self.opened:  # first finished file: show it in Finder right away so it can be played
             self.opened = True
             reveal(path, select_file=True)
             self.say(f"  {DIM}Opened in Finder — you can listen while the rest is being voiced.{RESET}")
@@ -522,7 +522,7 @@ class LiveReporter(ConsoleReporter):
     # --- drawing: one line per event, plus two live lines (bar + hint) at the bottom ---
     def _clear_live(self) -> None:
         if TTY and self.live:
-            sys.stdout.write("\r\033[K\033[1A\r\033[K")  # стереть подсказку и строку с баром
+            sys.stdout.write("\r\033[K\033[1A\r\033[K")  # erase the hint and the progress-bar line
             self.live = False
 
     def say(self, text: str) -> None:
@@ -556,12 +556,12 @@ class LiveReporter(ConsoleReporter):
             sys.stdout.flush()
 
 
-APP_FILES = {"_book.json", "_convert.log", ".DS_Store"}  # служебные файлы, которые создаёт само приложение
+APP_FILES = {"_book.json", "_convert.log", ".DS_Store"}  # service files the app itself creates
 
 
 def remove_if_no_audio(out: Path) -> bool:
-    """Если в папке книги не осталось ни одного MP3 и в ней только наши служебные файлы — удаляем папку целиком.
-    Чужие файлы (что-то, что пользователь положил туда сам) — повод папку не трогать."""
+    """If the book folder has no MP3s left and holds only our service files, delete the whole folder.
+    Anyone else's files (something the user put there) are a reason to leave the folder alone."""
     if not out.is_dir() or any(out.glob("*.mp3")):
         return False
     for item in out.iterdir():
@@ -573,13 +573,13 @@ def remove_if_no_audio(out: Path) -> bool:
 
 
 def step_voice(book, folder: Path, only: str | None, remember: bool = False) -> int:
-    """Озвучка. Возвращает код: 0 — готово, 1 — часть глав с ошибкой, 2 — не удалось начать, 130 — остановлено."""
+    """Voicing. Returns a code: 0 done, 1 some chapters failed, 2 could not start, 130 stopped."""
     opts = make_opts(book.lang, False, folder, only)
     out = output_dir(book, opts)
     rep = LiveReporter()
 
-    # Какие папки появятся из-за этого запуска (папка книги и, может быть, выбранная папка с родителями).
-    # Если потом всё удалить, их тоже убираем — файловая система остаётся как была до старта.
+    # Which folders will appear because of this run (the book folder and maybe the chosen folder with its parents).
+    # If everything is deleted later, remove them too, so the file system is left as it was before the start.
     new_dirs: list[Path] = []
     d = out
     while not d.exists():
@@ -590,17 +590,17 @@ def step_voice(book, folder: Path, only: str | None, remember: bool = False) -> 
         save_settings(out=str(folder))
 
     def undo_folders() -> list[Path]:
-        """Убрать папки, созданные этим запуском, если в них ничего не осталось. Возвращает удалённые."""
+        """Remove the folders this run created if nothing is left in them. Returns the removed ones."""
         if out not in new_dirs or not remove_if_no_audio(out):
             return []
         removed = [out]
-        for extra in new_dirs[1:]:  # от самой глубокой к верхней; rmdir удаляет только пустые
+        for extra in new_dirs[1:]:  # from the deepest to the top; rmdir removes only empty ones
             try:
                 extra.rmdir()
             except OSError:
                 break
             removed.append(extra)
-        if remember and not folder.exists():  # запомненная «последняя папка» исчезла — возвращаем прежнюю
+        if remember and not folder.exists():  # the remembered "last folder" is gone: restore the previous one
             save_settings(out=prev_out)
         return removed
 
@@ -669,11 +669,11 @@ def preset_folder(raw: str) -> Path:
     folder = parse_path(raw)
     if folder.exists() and not folder.is_dir():
         raise SystemExit(f"audiobooks: --out {raw}: that's a file, not a folder")
-    return folder  # папка создаётся только когда начнётся озвучка
+    return folder  # the folder is created only when voicing starts
 
 
 def preset_chapters(book, spec: str) -> str | None:
-    """«all» -> None (вся книга); «1-3,5» -> проверенная строка."""
+    """Turns "all" into None (the whole book) and "1-3,5" into a validated string."""
     spec = spec.replace(" ", "")
     if spec.lower() == "all":
         return None
@@ -688,13 +688,13 @@ def preset_chapters(book, spec: str) -> str | None:
 
 
 def wizard(preset: argparse.Namespace | None = None) -> str | int:
-    """Шаги 1-6 для одной книги. Ответы из параметров командной строки пропускают свои шаги
-    (но если вернуться к такому шагу через «..», он спросит как обычно).
-    Возвращает «quit», «cancel» или код завершения озвучки."""
+    """Steps 1-6 for one book. Answers given as command-line options skip their steps
+    (but going back to such a step with ".." asks as usual).
+    Returns "quit", "cancel" or the voicing exit code."""
     pre = vars(preset).copy() if preset else {}
     step, path = (2, Path(pre["book"]).expanduser()) if pre.get("book") else (1, None)
     book = folder = chosen_book = only = None
-    remember = False  # запомнить папку как «последнюю» (только если выбрана на шаге 3, не через --out)
+    remember = False  # remember the folder as the "last" one (only if chosen in step 3, not via --out)
     while True:
         if step == 1:
             path = step_book()
@@ -822,8 +822,8 @@ def main() -> int:
         return 0
     print(f"{BOLD}Audiobooks{RESET} {DIM}— book → MP3 by chapter, right on this Mac{RESET}")
 
-    if args.book:  # запуск с книгой в командной строке: одна книга и выход, как у обычной команды
-        if args.chapters:  # проверяем номера глав сразу, до любых вопросов и папок
+    if args.book:  # run with a book on the command line: one book and exit, like a normal command
+        if args.chapters:  # check the chapter numbers right away, before any questions or folders
             book = load(Path(args.book).expanduser(), args.lang or "auto", False)
             if args.extras and extras_of(book):
                 book = load(Path(args.book).expanduser(), book.lang, True)
@@ -835,7 +835,7 @@ def main() -> int:
             return 130
         return result if isinstance(result, int) else 0
 
-    while True:  # без книги (двойной клик или просто «audiobooks»): книга за книгой
+    while True:  # no book (double-click or just "audiobooks"): one book after another
         _BOOKS.clear()
         try:
             result = wizard()
